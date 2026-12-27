@@ -53,6 +53,7 @@ model Workspace {
   createdAt   DateTime     @default(now())
   memberships Membership[]
   invitations Invitation[]
+  boards      Board[]
 }
 
 model Membership {
@@ -62,6 +63,7 @@ model Membership {
   joinedAt    DateTime      @default(now())
   workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignments TaskAssignee[]
 
   @@id([workspaceId, userId])
   @@index([userId])
@@ -77,4 +79,60 @@ model Invitation {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, email])
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model Board {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String    @db.VarChar(70)
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tasks       Task[]
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId, createdAt])
+}
+
+model Task {
+  id           String         @id @default(cuid())
+  boardId      String
+  workspaceId  String
+  title        String         @db.VarChar(120)
+  description  String?        @db.VarChar(4000)
+  status       TaskStatus     @default(TODO)
+  priority     TaskPriority   @default(MEDIUM)
+  dueDate      DateTime?      @db.Date
+  labels       String[]       @default([])
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  positionedAt DateTime       @default(now())
+  board        Board          @relation(fields: [boardId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  assignees    TaskAssignee[]
+
+  @@unique([id, workspaceId])
+  @@index([boardId, status, positionedAt, id])
+}
+
+model TaskAssignee {
+  taskId      String
+  workspaceId String
+  userId      String
+  task        Task       @relation(fields: [taskId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  membership  Membership @relation(fields: [workspaceId, userId], references: [workspaceId, userId], onDelete: Cascade)
+
+  @@id([taskId, userId])
+  @@index([workspaceId, userId])
 }

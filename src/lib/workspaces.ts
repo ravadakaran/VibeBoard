@@ -24,6 +24,10 @@ export function findWorkspace(userId: string, workspaceId: string) {
             orderBy: { joinedAt: "asc" },
             include: { user: { select: { name: true, email: true } } },
           },
+          boards: {
+            orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+            select: { id: true, name: true, _count: { select: { tasks: true } } },
+          },
         },
       },
     },

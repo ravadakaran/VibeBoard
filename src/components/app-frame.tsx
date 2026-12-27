@@ -3,10 +3,7 @@ import Link from "next/link";
 import { LayoutGrid, Plus } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { SignOutButton } from "@/components/account-actions";
-
-export function initials(value: string) {
-  return value.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "V";
-}
+import { initials } from "@/lib/initials";
 
 export function AppFrame({ user, children }: { user: { name?: string | null; email?: string | null }; children: ReactNode }) {
   const name = user.name || user.email || "Your account";

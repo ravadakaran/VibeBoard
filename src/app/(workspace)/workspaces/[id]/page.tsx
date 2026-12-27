@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ArrowLeft, Layers2, UserRoundPlus, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Layers2, LayoutGrid, Plus, UserRoundPlus, UsersRound } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { initials } from "@/components/app-frame";
+import { initials } from "@/lib/initials";
 import { InvitationForm } from "@/components/forms";
+import { buttonStyles } from "@/components/button";
 import { findWorkspace } from "@/lib/workspaces";
 
 export default async function WorkspacePage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,6 +21,25 @@ export default async function WorkspacePage({ params }: { params: Promise<{ id: 
         <div className="panel-icon"><Layers2 size={29} /></div>
         <div><h1>{workspace.name}</h1>{workspace.description && <p>{workspace.description}</p>}</div>
       </header>
+      <section className="workspace-boards" aria-labelledby="workspace-boards-title">
+        <div className="workspace-boards-header">
+          <h2 id="workspace-boards-title">Boards</h2>
+          <Link href={`/workspaces/${id}/boards/new`} className={buttonStyles()}><Plus size={18} /> New board</Link>
+        </div>
+        {workspace.boards.length ? (
+          <div className="workspace-grid">
+            {workspace.boards.map((board) => (
+              <Link href={`/workspaces/${id}/boards/${board.id}`} className="workspace-card board-link" key={board.id}>
+                <span className="panel-icon"><LayoutGrid size={19} /></span>
+                <div><h3>{board.name}</h3><p>{board._count.tasks} {board._count.tasks === 1 ? "task" : "tasks"}</p></div>
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="surface board-empty-state"><LayoutGrid size={20} /> Create a board to start tracking tasks.</p>
+        )}
+      </section>
       <div className="workspace-detail">
         <section className="surface">
           <h2><UsersRound size={20} /> Members <span className="count">{workspace.memberships.length}</span></h2>

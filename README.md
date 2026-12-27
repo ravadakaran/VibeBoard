@@ -1,6 +1,6 @@
 # VibeBoard
 
-VibeBoard is a team workspace. The first milestone includes the landing page, Google sign-in, a responsive workspace dashboard, and invitations.
+VibeBoard is a team workspace with Google sign-in, invitations, and Kanban boards.
 
 ## Run locally
 
@@ -20,4 +20,11 @@ Use `npm run typecheck` and `npm run build` to check the project.
 3. Reopen the invitation and confirm there is still one membership for the teammate. With a third account, confirm that both the invite and the direct workspace URL deny access.
 4. On another device, use a test host accessible to both devices and add its exact Google callback URI. Check the workspace creation, copy, acceptance, and reopening flows on a phone and with a keyboard.
 
-Kanban, real-time sync, the whiteboard, comments, and version restore are later milestones.
+## Use a Kanban board
+
+1. Open a workspace and choose **New board**. Any workspace member can create a board or manage its tasks.
+2. Choose **New task** or use the add button in a column. Set a title, description, due date, priority, labels, and any workspace members you want to assign. Use commas between labels.
+3. Drag a task by its grip into **To Do**, **In Progress**, or **Done**. With a keyboard, focus the grip, press Space or Enter to pick it up, use Left or Right to choose a column, then press Space or Enter again. You can also change **Status** in the task editor. On a phone, swipe the column area or use the column links.
+4. Open a task to edit or delete it. Changes are saved to PostgreSQL and visible when teammates reopen or refresh the board.
+
+For a database from the first milestone, run `npm run db:deploy` to add the Kanban tables.
