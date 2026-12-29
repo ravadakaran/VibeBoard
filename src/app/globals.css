@@ -245,6 +245,60 @@ button.task-title:focus-visible::after { outline: 3px solid #9a81ff; outline-off
 .task-form .task-assignees input { width: 15px; height: 15px; min-height: 0; margin: 0; accent-color: var(--violet); }
 .field-help { display: block; margin-top: 4px; color: var(--muted); font-size: .73rem; font-weight: 600; }
 
+.app-content:has(.whiteboard-page) { max-width: 1700px; padding: clamp(16px, 3vw, 42px); }
+.whiteboard-page .board-heading { margin-bottom: 14px; }
+.canvas-editor { position: relative; display: grid; grid-template-rows: 43px minmax(0, 1fr); height: clamp(450px, calc(100dvh - 220px), 920px); background: #f9f7fc; border: 1px solid #ded8e9; border-radius: 16px; overflow: hidden; isolation: isolate; }
+.canvas-topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; border-bottom: 1px solid #e5deef; background: #fff; }
+.canvas-topbar > button { width: 34px; height: 34px; }
+.canvas-viewport { position: relative; min-width: 0; outline-offset: -3px; overflow: hidden; touch-action: none; user-select: none; overscroll-behavior: contain; background-color: #faf8fd; background-image: radial-gradient(circle, #cbbedd 1px, transparent 1.25px); }
+.canvas-viewport[data-tool="pan"] { cursor: grab; }
+.canvas-viewport[data-tool="pan"]:active { cursor: grabbing; }
+.canvas-viewport[data-tool]:not([data-tool="select"]):not([data-tool="pan"]) { cursor: crosshair; }
+.canvas-viewport .konvajs-content, .canvas-viewport canvas { touch-action: none; }
+.canvas-instruction { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 36px); width: max-content; margin: 0; padding: 6px 10px; border: 1px solid #e1d9ed; border-radius: 8px; background: #fff; color: #655a78; font-size: .77rem; font-weight: 800; text-align: center; pointer-events: none; }
+.canvas-tools { position: absolute; top: 93px; left: 12px; z-index: 2; display: grid; gap: 3px; padding: 5px; border: 1px solid #e1d9ed; border-radius: 11px; background: #fff; box-shadow: 0 5px 16px #251c4814; }
+.canvas-tools button, .canvas-zoom button { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 7px; color: #5f5278; }
+.canvas-tools button:hover, .canvas-zoom button:hover { background: #f2edfa; color: #5735b5; }
+.canvas-tools button[aria-pressed=true] { color: #5735b5; background: #ece3fc; }
+.canvas-controls { position: absolute; bottom: 12px; left: 12px; right: 12px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
+.canvas-palette, .canvas-zoom { display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid #e1d9ed; border-radius: 10px; background: #fff; box-shadow: 0 5px 16px #251c4814; pointer-events: auto; }
+.canvas-palette { padding: 8px; gap: 6px; }
+.canvas-palette button { width: 22px; height: 22px; border: 1px solid #655a7835; border-radius: 50%; }
+.canvas-palette button[aria-pressed=true] { outline: 2px solid #6f4ec2; outline-offset: 1px; }
+.canvas-zoom button { width: 34px; height: 32px; }
+.canvas-zoom output { min-width: 40px; text-align: center; font-size: .76rem; font-weight: 800; }
+.canvas-live-cursor[data-edge=true] { flex-direction: row-reverse; transform: translate(calc(-100% + 16px), -2px); }
+.canvas-live-cursor[data-edge=true] span { margin-inline: 0 -4px; }
+.canvas-selection, .canvas-note-editor, .canvas-items { position: absolute; z-index: 3; border: 1px solid #e1d9ed; border-radius: 11px; background: white; box-shadow: 0 5px 20px #251c481a; }
+.canvas-selection { bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 5px; padding: 5px 7px 5px 11px; max-width: calc(100% - 24px); }
+.canvas-selection > span { color: #5d5172; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .76rem; font-weight: 800; }
+.canvas-selection .button { min-height: 33px; padding: 0 8px; font-size: .75rem; }
+.canvas-note-editor { top: 55px; right: 12px; width: min(310px, calc(100% - 24px)); padding: 12px; }
+.canvas-note-editor > div { display: flex; gap: 6px; justify-self: end; }
+.canvas-note-editor textarea { resize: vertical; }
+.canvas-items { top: 49px; right: 8px; width: min(235px, calc(100% - 16px)); max-height: min(55%, 400px); overflow: auto; padding: 8px; z-index: 4; }
+.canvas-items header { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; }
+.canvas-items header h2 { font-size: 1rem; font-weight: 700; }
+.canvas-items header span, .canvas-items p { color: var(--muted); font-size: .76rem; }
+.canvas-items ul { list-style: none; padding: 0; margin: 0; }
+.canvas-items li button { display: flex; align-items: center; gap: 7px; padding: 7px; width: 100%; text-align: left; overflow-wrap: anywhere; border-radius: 6px; font-size: .78rem; font-weight: 700; }
+.canvas-items li button:hover, .canvas-items li button[aria-pressed=true] { background: #f0e9fb; }
+.canvas-items li i { flex: 0 0 7px; height: 7px; border-radius: 50%; }
+.canvas-message { position: absolute; z-index: 4; bottom: 62px; left: 50%; width: max-content; max-width: calc(100% - 24px); transform: translateX(-50%); margin: 0; padding: 7px 10px; border: 1px solid #e1d9ed; border-radius: 8px; background: #fff; font-size: .78rem; text-align: center; pointer-events: none; }
+
+@media (max-width: 680px) {
+  .canvas-editor { height: max(450px, calc(100dvh - 235px)); }
+  .canvas-tools { top: auto; left: 7px; right: 7px; bottom: 50px; display: flex; overflow-x: auto; overscroll-behavior-x: contain; }
+  .canvas-tools button { flex: 1 0 36px; height: 40px; }
+  .canvas-controls { bottom: 7px; left: 7px; right: 7px; }
+  .canvas-palette { gap: 4px; padding: 7px 5px; }
+  .canvas-palette button { width: 18px; height: 18px; }
+  .canvas-zoom { gap: 0; padding: 3px; }
+  .canvas-zoom button { width: 25px; height: 30px; }
+  .canvas-selection { bottom: 103px; }
+  .canvas-message { bottom: 157px; }
+}
+
 @media (max-width: 800px) {
   .app-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .app-nav { flex-direction: row; align-items: center; padding: 7px 16px; border-right: 0; border-bottom: 1px solid var(--line); }

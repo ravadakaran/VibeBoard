@@ -28,6 +28,10 @@ export function findWorkspace(userId: string, workspaceId: string) {
             orderBy: [{ createdAt: "desc" }, { id: "asc" }],
             select: { id: true, name: true, _count: { select: { tasks: true } } },
           },
+          whiteboards: {
+            orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+            select: { id: true, name: true },
+          },
         },
       },
     },

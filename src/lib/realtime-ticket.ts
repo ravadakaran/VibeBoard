@@ -1,9 +1,11 @@
 import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
+import type { RoomKind } from "@/lib/realtime-protocol";
 
 const issuer = "vibeboard";
 const audience = "vibeboard-realtime";
-const claimsSchema = z.object({ sub: z.cuid(), boardId: z.cuid(), workspaceId: z.cuid() });
+export const roomKindSchema = z.enum(["kanban", "whiteboard"]).default("kanban");
+const claimsSchema = z.object({ sub: z.cuid(), boardId: z.cuid(), workspaceId: z.cuid(), kind: roomKindSchema });
 
 export function realtimeKey() {
   const value = process.env.REALTIME_SECRET;
@@ -13,9 +15,9 @@ export function realtimeKey() {
 
 export function issueRealtimeTicket(
   key: Uint8Array,
-  { userId, boardId, workspaceId }: { userId: string; boardId: string; workspaceId: string },
+  { userId, boardId, workspaceId, kind }: { userId: string; boardId: string; workspaceId: string; kind: RoomKind },
 ) {
-  return new SignJWT({ boardId, workspaceId })
+  return new SignJWT({ boardId, workspaceId, kind })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(issuer)
     .setAudience(audience)

@@ -1,23 +1,24 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { LayoutGrid, Trash2, X } from "lucide-react";
+import { LayoutGrid, PenTool, Trash2, X } from "lucide-react";
 import type { TaskStatus } from "@prisma/client";
 import { addBoard, deleteTask, submitTask } from "@/app/board-actions";
+import { addWhiteboard } from "@/app/whiteboard-actions";
 import { Button } from "@/components/button";
 import { columns, priorities, taskLimits, type BoardMember, type BoardTask } from "@/lib/kanban";
 
-export function BoardForm({ workspaceId }: { workspaceId: string }) {
-  const [state, action, pending] = useActionState(addBoard.bind(null, workspaceId), {});
+export function BoardForm({ workspaceId, whiteboard = false }: { workspaceId: string; whiteboard?: boolean }) {
+  const [state, action, pending] = useActionState((whiteboard ? addWhiteboard : addBoard).bind(null, workspaceId), {});
   const [name, setName] = useState("");
   return (
     <form action={action} className="form-stack">
       <label>
-        Board name
-        <input name="name" placeholder="e.g. Launch plan" value={name} onChange={(event) => setName(event.target.value)} required maxLength={70} />
+        {whiteboard ? "Whiteboard name" : "Board name"}
+        <input name="name" placeholder={whiteboard ? "e.g. Launch brainstorm" : "e.g. Launch plan"} value={name} onChange={(event) => setName(event.target.value)} required maxLength={70} />
       </label>
       {state.error && <p className="form-error" role="alert">{state.error}</p>}
-      <Button disabled={pending} type="submit"><LayoutGrid size={17} />{pending ? "Creating…" : "Create board"}</Button>
+      <Button disabled={pending} type="submit">{whiteboard ? <PenTool size={17} /> : <LayoutGrid size={17} />}{pending ? "Creating…" : whiteboard ? "Create whiteboard" : "Create board"}</Button>
     </form>
   );
 }

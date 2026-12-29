@@ -13,6 +13,7 @@ import { moveTask } from "@/app/board-actions";
 import { initials } from "@/lib/initials";
 import { TaskEditor } from "@/components/board-forms";
 import { Button } from "@/components/button";
+import { LivePresence } from "@/components/live-presence";
 import { columns, formatDueDate, priorities, type BoardMember, type BoardSnapshot, type BoardTask } from "@/lib/kanban";
 import { presenceColor, type LivePeer } from "@/lib/realtime-protocol";
 import { useBoardRealtime } from "@/lib/use-board-realtime";
@@ -124,32 +125,6 @@ function KanbanColumn({ status, name, tasks, members, onEdit, moving, peers }: {
   );
 }
 
-const liveLabels = {
-  connecting: "Connecting",
-  live: "Live",
-  reconnecting: "Reconnecting",
-  unavailable: "Live updates unavailable",
-};
-
-function BoardPresence({ status, peers }: { status: keyof typeof liveLabels; peers: LivePeer[] }) {
-  const users = [...new Map(peers.map(({ user }) => [user.id, user])).values()];
-  return (
-    <div className="board-presence">
-      <span className="live-status" data-live-status={status} role="status"><i />{liveLabels[status]}</span>
-      {status === "live" && (
-        <div className="board-teammates" aria-label="Teammates on this board" role="list">
-          {users.length ? users.slice(0, 5).map((user) => (
-            <span className="live-avatar" key={user.id} title={user.name} style={{ backgroundColor: presenceColor(user.id) }} role="listitem" aria-label={`${user.name} online`}>
-              {initials(user.name)}
-            </span>
-          )) : <span className="board-alone" role="listitem">Only you here</span>}
-          {users.length > 5 && <span className="board-alone" role="listitem">+{users.length - 5}</span>}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function KanbanBoard({ workspaceId, boardId, initial }: {
   workspaceId: string;
   boardId: string;
@@ -227,7 +202,7 @@ export function KanbanBoard({ workspaceId, boardId, initial }: {
         </nav>
         <div className="kanban-board-meta">
           <span className="kanban-total">{visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}</span>
-          <BoardPresence status={status} peers={peers} />
+          <LivePresence status={status} peers={peers} />
         </div>
         <Button ref={addButton} type="button" onClick={() => setEditor({ status: "TODO" })}><Plus size={18} /> New task</Button>
       </div>

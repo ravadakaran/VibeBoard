@@ -8,8 +8,10 @@ import * as Y from "yjs";
 import { z } from "zod";
 import { findBoardMember, readLiveBoard, statusSchema } from "@/lib/boards";
 import type { BoardMember, BoardSnapshot, BoardTask } from "@/lib/kanban";
-import { frame, type LiveCursor } from "@/lib/realtime-protocol";
+import { frame, type CanvasCursor, type LiveCursor, type RoomKind } from "@/lib/realtime-protocol";
 import { readRealtimeTicket, realtimeKey } from "@/lib/realtime-ticket";
+import { canvasEditSchema, canvasStrokePreviewSchema } from "@/lib/whiteboard-model";
+import { findWhiteboardMember, readLiveWhiteboard, saveCanvasEdit } from "@/lib/whiteboards";
 
 const key = realtimeKey();
 const databaseUrl = process.env.DATABASE_URL;
@@ -22,27 +24,41 @@ const cursorMessage = z.object({
   type: z.literal("cursor"),
   cursor: z.object({ column: statusSchema, x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable(),
 });
+const canvasCursorMessage = z.object({
+  type: z.literal("cursor"),
+  cursor: z.object({
+    x: z.number().min(-10_000_000).max(10_000_000),
+    y: z.number().min(-10_000_000).max(10_000_000),
+    stroke: canvasStrokePreviewSchema.optional(),
+  }).nullable(),
+});
+const canvasCommand = z.object({ type: z.literal("edit"), id: z.uuid(), edit: canvasEditSchema });
 const helloMessage = z.object({ type: z.literal("hello"), ticket: z.string().min(1).max(2048) });
 
 type Peer = {
   socket: WebSocket;
   id: number;
   user: BoardMember;
-  cursor: LiveCursor | null;
+  cursor: LiveCursor | CanvasCursor | null;
   clock: number;
   lastMove: number;
   joined: boolean;
+  queued: number;
+  edits: Promise<void>;
 };
 
 type Room = {
   id: string;
   workspaceId: string;
+  kind: RoomKind;
+  key: string;
   doc: Y.Doc;
   awareness: Awareness;
   peers: Map<WebSocket, Peer>;
   nextPeer: number;
   dirty: boolean;
   refreshing?: Promise<void>;
+  revision: number;
 };
 
 const rooms = new Map<string, Room>();
@@ -57,7 +73,7 @@ const http = createServer((request, response) => {
   }
   response.writeHead(404).end();
 });
-const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 96_000 });
 
 function send(socket: WebSocket, type: number, payload: Uint8Array) {
   if (socket.readyState !== WebSocket.OPEN) return;
@@ -74,18 +90,19 @@ function broadcast(room: Room, type: number, payload: Uint8Array) {
   }
 }
 
-function getRoom(id: string, workspaceId: string) {
-  const current = rooms.get(id);
+function getRoom(id: string, workspaceId: string, kind: RoomKind) {
+  const roomKey = `${kind}:${id}`;
+  const current = rooms.get(roomKey);
   if (current) return current;
   const doc = new Y.Doc({ gc: true });
   const awareness = new Awareness(doc);
   awareness.setLocalState(null);
-  const room: Room = { id, workspaceId, doc, awareness, peers: new Map(), nextPeer: 1, dirty: false };
-  doc.on("update", (update: Uint8Array) => broadcast(room, frame.board, update));
+  const room: Room = { id, workspaceId, kind, key: roomKey, doc, awareness, peers: new Map(), nextPeer: 1, dirty: false, revision: -1 };
+  doc.on("update", (update: Uint8Array) => broadcast(room, kind === "whiteboard" ? frame.whiteboard : frame.board, update));
   awareness.on("update", ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }) => {
     broadcast(room, frame.awareness, encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]));
   });
-  rooms.set(id, room);
+  rooms.set(roomKey, room);
   return room;
 }
 
@@ -108,7 +125,7 @@ function dropPeer(room: Room, peer: Peer) {
     publishPresence(room, [peer], true);
     room.awareness.meta.delete(peer.id);
   } else {
-    rooms.delete(room.id);
+    rooms.delete(room.key);
     room.awareness.destroy();
     room.doc.destroy();
   }
@@ -138,18 +155,25 @@ function refreshRoom(room: Room) {
   room.dirty = true;
   if (room.refreshing) return room.refreshing;
   room.refreshing = (async () => {
-    while (room.dirty && rooms.get(room.id) === room) {
+    while (room.dirty && rooms.get(room.key) === room) {
       room.dirty = false;
-      const snapshot = await readLiveBoard(room.id, room.workspaceId);
-      if (rooms.get(room.id) !== room) return;
-      const members = new Map(snapshot?.members.map((member) => [member.id, member]));
+      const snapshot = room.kind === "whiteboard"
+        ? await readLiveWhiteboard(room.id, room.workspaceId)
+        : await readLiveBoard(room.id, room.workspaceId);
+      if (rooms.get(room.key) !== room) return;
+      const members = new Set(snapshot && ("members" in snapshot
+        ? snapshot.members.map((member) => member.id)
+        : snapshot.workspace.memberships.map((membership) => membership.userId)));
       for (const peer of [...room.peers.values()]) {
         if (!members.has(peer.user.id)) {
           dropPeer(room, peer);
           peer.socket.close(1008, "Board access ended");
         }
       }
-      if (snapshot && rooms.get(room.id) === room) writeSnapshot(room, snapshot);
+      if (!snapshot || rooms.get(room.key) !== room || snapshot.revision === room.revision) continue;
+      if ("members" in snapshot) writeSnapshot(room, snapshot);
+      else if (snapshot.document) Y.applyUpdate(room.doc, snapshot.document);
+      room.revision = snapshot.revision;
     }
   })().finally(() => { room.refreshing = undefined; });
   return room.refreshing;
@@ -157,6 +181,29 @@ function refreshRoom(room: Room) {
 
 function refreshInBackground(room: Room) {
   void refreshRoom(room).catch(() => console.error("Could not refresh a live board."));
+}
+
+function queueCanvasEdit(room: Room, peer: Peer, command: z.infer<typeof canvasCommand>) {
+  function reply(error?: string) {
+    if (peer.socket.readyState === WebSocket.OPEN) peer.socket.send(JSON.stringify({ type: "ack", id: command.id, error }));
+  }
+  if (peer.queued >= 16) {
+    reply("Too many edits are waiting to save. Try again.");
+    return;
+  }
+  peer.queued++;
+  peer.edits = peer.edits.then(async () => {
+    try {
+      if (!peer.joined || peer.socket.readyState !== WebSocket.OPEN) return;
+      const result = await saveCanvasEdit({ boardId: room.id, workspaceId: room.workspaceId, userId: peer.user.id }, command.edit);
+      if (!result.error) await refreshRoom(room);
+      reply(result.error);
+    } catch {
+      reply("Could not confirm the edit. Check the whiteboard before trying again.");
+    } finally {
+      peer.queued--;
+    }
+  });
 }
 
 sockets.on("connection", (socket) => {
@@ -182,7 +229,14 @@ sockets.on("connection", (socket) => {
     }
 
     if (peer?.joined && room) {
-      const parsed = cursorMessage.safeParse(input);
+      if (room.kind === "whiteboard") {
+        const command = canvasCommand.safeParse(input);
+        if (command.success) {
+          queueCanvasEdit(room, peer, command.data);
+          return;
+        }
+      }
+      const parsed = (room.kind === "whiteboard" ? canvasCursorMessage : cursorMessage).safeParse(input);
       if (!parsed.success) return;
       const { cursor } = parsed.data;
       const now = Date.now();
@@ -195,33 +249,33 @@ sockets.on("connection", (socket) => {
     }
     if (authenticating) return;
     authenticating = true;
-    let access;
+    let access: { userId: string; workspaceId: string; boardId: string; kind: RoomKind };
     try {
       const { ticket } = helloMessage.parse(input);
       const claims = await readRealtimeTicket(key, ticket);
-      access = { userId: claims.sub, workspaceId: claims.workspaceId, boardId: claims.boardId };
+      access = { userId: claims.sub, workspaceId: claims.workspaceId, boardId: claims.boardId, kind: claims.kind };
     } catch {
       socket.close(1008, "Invalid ticket");
       return;
     }
 
     try {
-      const user = await findBoardMember(access);
+      const user = await (access.kind === "whiteboard" ? findWhiteboardMember(access) : findBoardMember(access));
       if (!user) {
         socket.close(1008, "Board access denied");
         return;
       }
       if (socket.readyState !== WebSocket.OPEN) return;
-      room = getRoom(access.boardId, access.workspaceId);
+      room = getRoom(access.boardId, access.workspaceId, access.kind);
       let id = room.nextPeer++;
       if (id === room.doc.clientID) id = room.nextPeer++;
-      peer = { socket, id, user, cursor: null, clock: 0, lastMove: 0, joined: false };
+      peer = { socket, id, user, cursor: null, clock: 0, lastMove: 0, joined: false, queued: 0, edits: Promise.resolve() };
       room.peers.set(socket, peer);
       await refreshRoom(room);
       if (socket.readyState !== WebSocket.OPEN || !room.peers.has(socket)) return;
-      if (!room.doc.getMap("board").has("revision")) throw new Error("Board not loaded.");
+      if (room.revision < 0) throw new Error("Board not loaded.");
       clearTimeout(handshake);
-      send(socket, frame.board, Y.encodeStateAsUpdate(room.doc));
+      send(socket, room.kind === "whiteboard" ? frame.whiteboard : frame.board, Y.encodeStateAsUpdate(room.doc));
       const activeIds = [...room.awareness.getStates().keys()];
       if (activeIds.length) send(socket, frame.awareness, encodeAwarenessUpdate(room.awareness, activeIds));
       peer.joined = true;
@@ -268,8 +322,8 @@ async function listenForChanges() {
       client.once("end", () => resolve());
     });
     client.on("notification", ({ channel, payload }) => {
-      if (channel === "vibeboard_board" && payload) {
-        const room = rooms.get(payload);
+      if ((channel === "vibeboard_board" || channel === "vibeboard_whiteboard") && payload) {
+        const room = rooms.get(`${channel === "vibeboard_board" ? "kanban" : "whiteboard"}:${payload}`);
         if (room) refreshInBackground(room);
       }
       if (channel === "vibeboard_membership") {
@@ -279,6 +333,7 @@ async function listenForChanges() {
     try {
       await client.connect();
       await client.query("LISTEN vibeboard_board");
+      await client.query("LISTEN vibeboard_whiteboard");
       await client.query("LISTEN vibeboard_membership");
       listening = true;
       retry = 1000;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, Layers2, LayoutGrid, Plus, UserRoundPlus, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Layers2, LayoutGrid, PenTool, Plus, UserRoundPlus, UsersRound } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { initials } from "@/lib/initials";
@@ -39,6 +39,23 @@ export default async function WorkspacePage({ params }: { params: Promise<{ id: 
         ) : (
           <p className="surface board-empty-state"><LayoutGrid size={20} /> Create a board to start tracking tasks.</p>
         )}
+      </section>
+      <section className="workspace-boards" aria-labelledby="workspace-whiteboards-title">
+        <div className="workspace-boards-header">
+          <h2 id="workspace-whiteboards-title">Whiteboards</h2>
+          <Link href={`/workspaces/${id}/whiteboards/new`} className={buttonStyles()}><Plus size={18} /> New whiteboard</Link>
+        </div>
+        {workspace.whiteboards.length ? (
+          <div className="workspace-grid">
+            {workspace.whiteboards.map((board) => (
+              <Link href={`/workspaces/${id}/whiteboards/${board.id}`} className="workspace-card board-link" key={board.id}>
+                <span className="panel-icon"><PenTool size={19} /></span>
+                <h3>{board.name}</h3>
+                <ArrowUpRight size={18} aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        ) : <p className="surface board-empty-state"><PenTool size={20} /> Create a whiteboard to sketch with your team.</p>}
       </section>
       <div className="workspace-detail">
         <section className="surface">

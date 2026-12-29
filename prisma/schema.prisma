@@ -54,6 +54,7 @@ model Workspace {
   memberships Membership[]
   invitations Invitation[]
   boards      Board[]
+  whiteboards Whiteboard[]
 }
 
 model Membership {
@@ -136,4 +137,16 @@ model TaskAssignee {
 
   @@id([taskId, userId])
   @@index([workspaceId, userId])
+}
+
+model Whiteboard {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String    @db.VarChar(70)
+  createdAt   DateTime  @default(now())
+  revision    Int       @default(0)
+  document    Bytes?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
 }

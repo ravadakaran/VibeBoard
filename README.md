@@ -1,6 +1,6 @@
 # VibeBoard
 
-VibeBoard is a team workspace with Google sign-in, invitations, and Kanban boards.
+VibeBoard is a team workspace with Google sign-in, invitations, Kanban boards, and collaborative whiteboards.
 
 ## Run locally
 
@@ -39,3 +39,10 @@ For an existing database, run `npm run db:deploy` to apply pending migrations be
 PostgreSQL stores tasks and assignments. The realtime service mirrors committed board changes into Yjs documents over WebSockets. Presence and cursor positions are held in memory.
 
 Run the web app and realtime service with the same `AUTH_URL`, `DATABASE_URL`, and `REALTIME_SECRET`. For a separate Render web service, use `npm run realtime`, set `REALTIME_HOST=0.0.0.0`, and point the web app’s `REALTIME_URL` to that service’s public `wss://…/ws` endpoint. The socket checks the app origin and each user’s board membership.
+
+## Use a whiteboard
+
+1. Open a workspace and choose **New whiteboard**. Use the toolbar to place sticky notes, rectangles, ellipses, and diamonds, or draw freehand.
+2. With **Select**, drag an item to move it. Select a sticky note and choose **Edit note**, or double-click it. With **Connector**, select two notes or shapes. Connectors follow their endpoints when you move them.
+3. Drag empty space or use **Pan** to explore the canvas. Scroll or pinch to zoom, and choose **Fit to content** to find the objects again. With the canvas focused, arrow keys pan and **+** and **−** zoom.
+4. Open the same whiteboard in two signed-in workspace accounts. Cursors and drawing previews are visible while collaborators work. Completed edits are saved to PostgreSQL as Yjs documents and return when you reopen the whiteboard or restart the realtime service. During a disconnect, you can still view and navigate the canvas while editing waits for reconnection.
