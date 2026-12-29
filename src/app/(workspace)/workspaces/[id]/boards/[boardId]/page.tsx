@@ -3,21 +3,13 @@ import { ArrowLeft, LayoutGrid } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { KanbanBoard } from "@/components/kanban-board";
-import { findBoard } from "@/lib/boards";
+import { boardSnapshot, findBoard } from "@/lib/boards";
 
 export default async function BoardPage({ params }: { params: Promise<{ id: string; boardId: string }> }) {
   const [{ id, boardId }, session] = await Promise.all([params, auth()]);
   if (!session) redirect("/login");
   const board = await findBoard({ userId: session.user.id, workspaceId: id, boardId });
   if (!board) notFound();
-  const members = board.workspace.memberships.map(({ userId, user }) => ({
-    id: userId, name: user.name || user.email || "Workspace member",
-  }));
-  const tasks = board.tasks.map(({ assignees, dueDate, ...task }) => ({
-    ...task,
-    dueDate: dueDate?.toISOString().slice(0, 10) ?? null,
-    assigneeIds: assignees.map(({ userId }) => userId),
-  }));
 
   return (
     <>
@@ -26,7 +18,7 @@ export default async function BoardPage({ params }: { params: Promise<{ id: stri
         <div className="panel-icon"><LayoutGrid size={25} /></div>
         <div><h1>{board.name}</h1></div>
       </header>
-      <KanbanBoard workspaceId={id} boardId={boardId} members={members} tasks={tasks} />
+      <KanbanBoard key={boardId} workspaceId={id} boardId={boardId} initial={boardSnapshot(board)} />
     </>
   );
 }

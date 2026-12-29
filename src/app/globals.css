@@ -159,10 +159,24 @@ h1, h2, .brand { font-family: var(--display); }
 .kanban { min-width: 0; }
 .kanban-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
 .kanban-total { color: var(--muted); font-size: .84rem; font-weight: 800; }
+.kanban-board-meta, .board-presence, .board-teammates { display: flex; align-items: center; gap: 7px; }
+.kanban-board-meta { flex-wrap: wrap; column-gap: 13px; }
+.live-status { display: inline-flex; align-items: center; gap: 6px; min-height: 25px; border-radius: 7px; padding: 2px 7px; background: #efebf5; color: var(--muted); font-size: .71rem; font-weight: 800; }
+.live-status i { width: 6px; height: 6px; border-radius: 50%; background: #8b819e; }
+.live-status[data-live-status="live"] { background: #e7f3e8; color: #2d6945; }
+.live-status[data-live-status="live"] i { background: #3a915d; }
+.live-status[data-live-status="reconnecting"] i { background: #b07228; }
+.board-alone { font-size: .72rem; color: var(--muted); font-weight: 700; }
+.board-teammates { gap: 3px; }
+.live-avatar { display: grid; place-items: center; min-width: 25px; height: 25px; padding-inline: 3px; border: 1px solid #fff; border-radius: 50%; color: white; font-size: .59rem; font-weight: 900; }
+.live-cursor { position: absolute; z-index: 3; display: flex; align-items: flex-start; pointer-events: none; transform: translate(-2px, -2px); }
+.live-cursor svg { flex: 0 0 auto; filter: drop-shadow(0 1px 1px #211e3755); }
+.live-cursor span { margin: 13px 0 0 -4px; padding: 3px 6px; border-radius: 5px; color: white; font-size: .65rem; font-weight: 800; line-height: 1.4; max-width: 125px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kanban-column-links { display: none; }
 .kanban-error { margin-bottom: 12px; }
 .kanban-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: 12px; }
 .kanban-column {
+  position: relative;
   --column-color: #666071;
   --column-dot: #a39cad;
   --column-line: #e5e0ed;

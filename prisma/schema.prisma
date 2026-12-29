@@ -99,6 +99,7 @@ model Board {
   workspaceId String
   name        String    @db.VarChar(70)
   createdAt   DateTime  @default(now())
+  revision    Int       @default(0)
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   tasks       Task[]
 

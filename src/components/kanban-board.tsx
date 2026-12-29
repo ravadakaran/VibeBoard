@@ -1,18 +1,21 @@
 "use client";
 
 import { useCallback, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import type { PointerEvent } from "react";
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, pointerWithin, rectIntersection,
   useDraggable, useDroppable, useSensor, useSensors,
   type CollisionDetection, type DragEndEvent, type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
-import { CalendarDays, ChevronRight, GripVertical, Plus } from "lucide-react";
+import { CalendarDays, ChevronRight, GripVertical, MousePointer2, Plus } from "lucide-react";
 import type { TaskStatus } from "@prisma/client";
 import { moveTask } from "@/app/board-actions";
 import { initials } from "@/lib/initials";
 import { TaskEditor } from "@/components/board-forms";
 import { Button } from "@/components/button";
-import { columns, formatDueDate, priorities, type BoardMember, type BoardTask } from "@/lib/kanban";
+import { columns, formatDueDate, priorities, type BoardMember, type BoardSnapshot, type BoardTask } from "@/lib/kanban";
+import { presenceColor, type LivePeer } from "@/lib/realtime-protocol";
+import { useBoardRealtime } from "@/lib/use-board-realtime";
 
 type Move = { taskId: string; status: TaskStatus };
 type Editor = { task?: BoardTask; status: TaskStatus };
@@ -80,13 +83,14 @@ function TaskCard({ task, members, onEdit, moving }: { task: BoardTask; members:
   );
 }
 
-function KanbanColumn({ status, name, tasks, members, onEdit, moving }: {
+function KanbanColumn({ status, name, tasks, members, onEdit, moving, peers }: {
   status: TaskStatus;
   name: string;
   tasks: BoardTask[];
   members: BoardMember[];
   onEdit: (editor: Editor) => void;
   moving: boolean;
+  peers: LivePeer[];
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status });
   const headingId = useId();
@@ -104,16 +108,55 @@ function KanbanColumn({ status, name, tasks, members, onEdit, moving }: {
           <Plus size={16} /> Add a task
         </button>
       )}
+      {peers.map(({ user, cursor, peerId }) => cursor?.column === status && (
+        <div
+          key={peerId}
+          className="live-cursor"
+          data-live-cursor={user.name}
+          style={{ left: `${cursor.x * 100}%`, top: `${cursor.y * 100}%`, color: presenceColor(user.id) }}
+          aria-hidden="true"
+        >
+          <MousePointer2 size={18} fill="currentColor" stroke="white" strokeWidth={1.4} />
+          <span style={{ backgroundColor: presenceColor(user.id) }}>{user.name}</span>
+        </div>
+      ))}
     </section>
   );
 }
 
-export function KanbanBoard({ workspaceId, boardId, tasks, members }: {
+const liveLabels = {
+  connecting: "Connecting",
+  live: "Live",
+  reconnecting: "Reconnecting",
+  unavailable: "Live updates unavailable",
+};
+
+function BoardPresence({ status, peers }: { status: keyof typeof liveLabels; peers: LivePeer[] }) {
+  const users = [...new Map(peers.map(({ user }) => [user.id, user])).values()];
+  return (
+    <div className="board-presence">
+      <span className="live-status" data-live-status={status} role="status"><i />{liveLabels[status]}</span>
+      {status === "live" && (
+        <div className="board-teammates" aria-label="Teammates on this board" role="list">
+          {users.length ? users.slice(0, 5).map((user) => (
+            <span className="live-avatar" key={user.id} title={user.name} style={{ backgroundColor: presenceColor(user.id) }} role="listitem" aria-label={`${user.name} online`}>
+              {initials(user.name)}
+            </span>
+          )) : <span className="board-alone" role="listitem">Only you here</span>}
+          {users.length > 5 && <span className="board-alone" role="listitem">+{users.length - 5}</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function KanbanBoard({ workspaceId, boardId, initial }: {
   workspaceId: string;
   boardId: string;
-  tasks: BoardTask[];
-  members: BoardMember[];
+  initial: BoardSnapshot;
 }) {
+  const { status, snapshot, peers, sendCursor } = useBoardRealtime(workspaceId, boardId);
+  const { tasks, members } = snapshot && snapshot.revision > initial.revision ? snapshot : initial;
   const [editor, setEditor] = useState<Editor>();
   const [activeId, setActiveId] = useState<string>();
   const [message, setMessage] = useState<{ error?: string; text?: string }>({});
@@ -163,13 +206,29 @@ export function KanbanBoard({ workspaceId, boardId, tasks, members }: {
   const taskName = (id: string | number) => visibleTasks.find((task) => task.id === id)?.title ?? "Task";
   const columnName = (id?: string | number) => columns.find(({ status }) => status === id)?.name;
 
+  function publishPointer(event: PointerEvent<HTMLDivElement>) {
+    const column = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>(".kanban-column");
+    if (!column || !event.currentTarget.contains(column)) {
+      sendCursor(null);
+      return;
+    }
+    const lane = columns.find(({ status }) => status === column.dataset.status);
+    if (!lane) return;
+    const bounds = column.getBoundingClientRect();
+    const normalize = (value: number) => Math.round(Math.max(0, Math.min(1, value)) * 1000) / 1000;
+    sendCursor({ column: lane.status, x: normalize((event.clientX - bounds.left) / bounds.width), y: normalize((event.clientY - bounds.top) / bounds.height) });
+  }
+
   return (
     <div className="kanban">
       <div className="kanban-toolbar">
         <nav className="kanban-column-links" aria-label="Jump to column">
           {columns.map(({ status, name }) => <a href={`#column-${status}`} key={status}>{name}<ChevronRight size={12} /></a>)}
         </nav>
-        <span className="kanban-total">{visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}</span>
+        <div className="kanban-board-meta">
+          <span className="kanban-total">{visibleTasks.length} {visibleTasks.length === 1 ? "task" : "tasks"}</span>
+          <BoardPresence status={status} peers={peers} />
+        </div>
         <Button ref={addButton} type="button" onClick={() => setEditor({ status: "TODO" })}><Plus size={18} /> New task</Button>
       </div>
       <p className="sr-only" role="status">{message.text}</p>
@@ -191,9 +250,17 @@ export function KanbanBoard({ workspaceId, boardId, tasks, members }: {
           },
         }}
       >
-        <div className="kanban-lanes" data-dragging={!!activeId}>
+        <div
+          className="kanban-lanes"
+          data-dragging={!!activeId}
+          onPointerMove={publishPointer}
+          onPointerLeave={() => sendCursor(null)}
+          onPointerCancel={() => sendCursor(null)}
+          onPointerUp={({ pointerType }) => { if (pointerType !== "mouse") sendCursor(null); }}
+          onScroll={() => sendCursor(null)}
+        >
           {columns.map(({ status, name }) => (
-            <KanbanColumn key={status} status={status} name={name} tasks={visibleTasks.filter((task) => task.status === status)} members={members} moving={moving} onEdit={setEditor} />
+            <KanbanColumn key={status} status={status} name={name} tasks={visibleTasks.filter((task) => task.status === status)} members={members} moving={moving} onEdit={setEditor} peers={peers} />
           ))}
         </div>
         <DragOverlay dropAnimation={null}>

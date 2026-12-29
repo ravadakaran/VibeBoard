@@ -28,6 +28,8 @@ export type BoardTask = {
   assigneeIds: string[];
 };
 
+export type BoardSnapshot = { revision: number; tasks: BoardTask[]; members: BoardMember[] };
+
 const dueDateFormat = new Intl.DateTimeFormat("en", {
   month: "short",
   day: "numeric",

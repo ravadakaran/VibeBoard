@@ -1,7 +1,7 @@
 import type { Prisma, TaskStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { taskLimits } from "@/lib/kanban";
+import { taskLimits, type BoardSnapshot } from "@/lib/kanban";
 
 export const statusSchema = z.enum(["TODO", "IN_PROGRESS", "DONE"]);
 export const idSchema = z.cuid();
@@ -49,30 +49,71 @@ export async function createBoard(workspaceId: string, userId: string, name: str
   return prisma.board.create({ data: { workspaceId, name }, select: { id: true } });
 }
 
-export function findBoard(access: BoardAccess) {
-  return prisma.board.findFirst({
-    where: boardFilter(access),
+const boardSelect = {
+  id: true,
+  name: true,
+  revision: true,
+  workspace: {
     select: {
-      id: true,
       name: true,
-      workspace: {
-        select: {
-          name: true,
-          memberships: {
-            orderBy: { joinedAt: "asc" },
-            select: { userId: true, user: { select: { name: true, email: true } } },
-          },
-        },
-      },
-      tasks: {
-        orderBy: [{ positionedAt: "asc" }, { id: "asc" }],
-        select: {
-          id: true, title: true, description: true, status: true, priority: true,
-          dueDate: true, labels: true, assignees: { select: { userId: true } },
-        },
+      memberships: {
+        orderBy: [{ joinedAt: "asc" }, { userId: "asc" }],
+        select: { userId: true, user: { select: { name: true, email: true } } },
       },
     },
+  },
+  tasks: {
+    orderBy: [{ positionedAt: "asc" }, { id: "asc" }],
+    select: {
+      id: true, title: true, description: true, status: true, priority: true,
+      dueDate: true, labels: true, assignees: { orderBy: { userId: "asc" }, select: { userId: true } },
+    },
+  },
+} satisfies Prisma.BoardSelect;
+
+export function boardSnapshot(board: Prisma.BoardGetPayload<{ select: typeof boardSelect }>): BoardSnapshot {
+  return {
+    revision: board.revision,
+    members: board.workspace.memberships.map(({ userId, user }) => ({
+      id: userId, name: user.name || user.email || "Workspace member",
+    })),
+    tasks: board.tasks.map(({ assignees, dueDate, ...task }) => ({
+      ...task,
+      dueDate: dueDate?.toISOString().slice(0, 10) ?? null,
+      assigneeIds: assignees.map(({ userId }) => userId),
+    })),
+  };
+}
+
+function readBoard(where: Prisma.BoardWhereInput) {
+  return prisma.$transaction(
+    (transaction) => transaction.board.findFirst({ where, select: boardSelect }),
+    { isolationLevel: "RepeatableRead" },
+  );
+}
+
+export function findBoard(access: BoardAccess) {
+  return readBoard(boardFilter(access));
+}
+
+export async function readLiveBoard(boardId: string, workspaceId: string) {
+  const board = await readBoard({ id: boardId, workspaceId });
+  return board && boardSnapshot(board);
+}
+
+export async function findBoardMember(access: BoardAccess) {
+  const membership = await prisma.membership.findFirst({
+    where: {
+      userId: access.userId,
+      workspaceId: access.workspaceId,
+      workspace: { boards: { some: { id: access.boardId } } },
+    },
+    select: {
+      user: { select: { id: true, name: true, email: true } },
+    },
   });
+  const user = membership?.user;
+  return user ? { id: user.id, name: user.name || user.email || "Workspace member" } : null;
 }
 
 type TaskEdit = { id: string; originalStatus: TaskStatus };
