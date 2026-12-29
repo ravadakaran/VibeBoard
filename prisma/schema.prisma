@@ -20,6 +20,7 @@ model User {
   accounts      Account[]
   sessions      Session[]
   memberships   Membership[]
+  taskComments  TaskComment[]
 }
 
 model Account {
@@ -123,6 +124,7 @@ model Task {
   positionedAt DateTime       @default(now())
   board        Board          @relation(fields: [boardId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   assignees    TaskAssignee[]
+  comments     TaskComment[]
 
   @@unique([id, workspaceId])
   @@index([boardId, status, positionedAt, id])
@@ -137,6 +139,20 @@ model TaskAssignee {
 
   @@id([taskId, userId])
   @@index([workspaceId, userId])
+}
+
+model TaskComment {
+  id        String    @id @default(uuid()) @db.Uuid
+  taskId    String
+  authorId  String?
+  body      String    @db.VarChar(2000)
+  createdAt DateTime  @default(now())
+  editedAt  DateTime?
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author    User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([taskId, createdAt, id])
+  @@index([authorId])
 }
 
 model Whiteboard {

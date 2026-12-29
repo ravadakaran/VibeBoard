@@ -26,6 +26,7 @@ export type BoardTask = {
   dueDate: string | null;
   labels: string[];
   assigneeIds: string[];
+  commentCount: number;
 };
 
 export type BoardSnapshot = { revision: number; tasks: BoardTask[]; members: BoardMember[] };

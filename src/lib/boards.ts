@@ -34,9 +34,9 @@ export function parseTask(form: FormData) {
 }
 
 type TaskInput = NonNullable<ReturnType<typeof parseTask>["data"]>;
-type BoardAccess = { workspaceId: string; boardId: string; userId: string };
+export type BoardAccess = { workspaceId: string; boardId: string; userId: string };
 
-function boardFilter({ workspaceId, boardId, userId }: BoardAccess): Prisma.BoardWhereInput {
+export function boardFilter({ workspaceId, boardId, userId }: BoardAccess): Prisma.BoardWhereInput {
   return { id: boardId, workspaceId, workspace: { memberships: { some: { userId } } } };
 }
 
@@ -67,6 +67,7 @@ const boardSelect = {
     select: {
       id: true, title: true, description: true, status: true, priority: true,
       dueDate: true, labels: true, assignees: { orderBy: { userId: "asc" }, select: { userId: true } },
+      _count: { select: { comments: true } },
     },
   },
 } satisfies Prisma.BoardSelect;
@@ -77,10 +78,11 @@ export function boardSnapshot(board: Prisma.BoardGetPayload<{ select: typeof boa
     members: board.workspace.memberships.map(({ userId, user }) => ({
       id: userId, name: user.name || user.email || "Workspace member",
     })),
-    tasks: board.tasks.map(({ assignees, dueDate, ...task }) => ({
+    tasks: board.tasks.map(({ assignees, dueDate, _count, ...task }) => ({
       ...task,
       dueDate: dueDate?.toISOString().slice(0, 10) ?? null,
       assigneeIds: assignees.map(({ userId }) => userId),
+      commentCount: _count.comments,
     })),
   };
 }

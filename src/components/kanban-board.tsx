@@ -7,7 +7,7 @@ import {
   useDraggable, useDroppable, useSensor, useSensors,
   type CollisionDetection, type DragEndEvent, type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
-import { CalendarDays, ChevronRight, GripVertical, MousePointer2, Plus } from "lucide-react";
+import { CalendarDays, ChevronRight, GripVertical, MessageSquare, MousePointer2, Plus } from "lucide-react";
 import type { TaskStatus } from "@prisma/client";
 import { moveTask } from "@/app/board-actions";
 import { initials } from "@/lib/initials";
@@ -50,9 +50,10 @@ function TaskDetails({ task, members, onEdit }: { task: BoardTask; members: Boar
       ) : <strong className="task-title">{task.title}</strong>}
       {task.description && <p>{task.description}</p>}
       {task.labels.length > 0 && <div className="task-labels">{task.labels.map((label) => <span key={label}>{label}</span>)}</div>}
-      {(task.dueDate || assignees.length > 0) && (
+      {(task.dueDate || assignees.length > 0 || task.commentCount > 0) && (
         <div className="task-card-footer">
           {task.dueDate && <span className="task-due"><CalendarDays size={14} /><time dateTime={task.dueDate}>{formatDueDate(task.dueDate)}</time></span>}
+          {task.commentCount > 0 && <span className="task-due" aria-label={`${task.commentCount} ${task.commentCount === 1 ? "comment" : "comments"}`}><MessageSquare size={14} />{task.commentCount}</span>}
           {!!assignees.length && (
             <div className="task-avatars" role="img" aria-label={`Assigned to ${assignees.map(({ name }) => name).join(", ")}`}>
               {assignees.slice(0, 3).map(({ id, name }) => <span key={id} className="user-avatar" title={name} aria-hidden="true">{initials(name)}</span>)}
@@ -131,7 +132,7 @@ export function KanbanBoard({ workspaceId, boardId, initial }: {
   initial: BoardSnapshot;
 }) {
   const { status, snapshot, peers, sendCursor } = useBoardRealtime(workspaceId, boardId);
-  const { tasks, members } = snapshot && snapshot.revision > initial.revision ? snapshot : initial;
+  const { tasks, members, revision } = snapshot && snapshot.revision > initial.revision ? snapshot : initial;
   const [editor, setEditor] = useState<Editor>();
   const [activeId, setActiveId] = useState<string>();
   const [message, setMessage] = useState<{ error?: string; text?: string }>({});
@@ -242,7 +243,17 @@ export function KanbanBoard({ workspaceId, boardId, initial }: {
           {activeTask && <div className="task-card task-overlay" aria-hidden="true"><div className="task-card-content"><TaskDetails task={activeTask} members={members} /></div></div>}
         </DragOverlay>
       </DndContext>
-      {editor && <TaskEditor task={editor.task} status={editor.status} workspaceId={workspaceId} boardId={boardId} members={members} onClose={closeEditor} />}
+      {editor && <TaskEditor
+        task={editor.task}
+        status={editor.status}
+        workspaceId={workspaceId}
+        boardId={boardId}
+        members={members}
+        revision={revision}
+        commentCount={tasks.find((task) => task.id === editor.task?.id)?.commentCount ?? 0}
+        live={status === "live"}
+        onClose={closeEditor}
+      />}
     </div>
   );
 }

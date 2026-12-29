@@ -6,7 +6,9 @@ import type { TaskStatus } from "@prisma/client";
 import { addBoard, deleteTask, submitTask } from "@/app/board-actions";
 import { addWhiteboard } from "@/app/whiteboard-actions";
 import { Button } from "@/components/button";
+import { TaskComments } from "@/components/task-comments";
 import { columns, priorities, taskLimits, type BoardMember, type BoardTask } from "@/lib/kanban";
+import { taskCommentsPath } from "@/lib/task-comments";
 
 export function BoardForm({ workspaceId, whiteboard = false }: { workspaceId: string; whiteboard?: boolean }) {
   const [state, action, pending] = useActionState((whiteboard ? addWhiteboard : addBoard).bind(null, workspaceId), {});
@@ -29,10 +31,13 @@ type TaskEditorProps = {
   task?: BoardTask;
   status: TaskStatus;
   members: BoardMember[];
+  revision: number;
+  commentCount: number;
+  live: boolean;
   onClose: () => void;
 };
 
-export function TaskEditor({ workspaceId, boardId, task, status, members, onClose }: TaskEditorProps) {
+export function TaskEditor({ workspaceId, boardId, task, status, members, revision, commentCount, live, onClose }: TaskEditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState({
     title: task?.title ?? "",
@@ -48,6 +53,7 @@ export function TaskEditor({ workspaceId, boardId, task, status, members, onClos
   const [deleting, startDelete] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
+  const [discussion, setDiscussion] = useState(false);
 
   useEffect(() => {
     const element = dialog.current;
@@ -97,6 +103,15 @@ export function TaskEditor({ workspaceId, boardId, task, status, members, onClos
         <h2 id="task-dialog-title">{task ? "Edit task" : "New task"}</h2>
         <button type="button" className="task-icon-button" aria-label="Close task" onClick={onClose}><X size={20} /></button>
       </div>
+      {task && (
+        <div className="task-view-controls" role="group" aria-label="Task views">
+          <button type="button" aria-pressed={!discussion} aria-controls="task-details-view" onClick={() => setDiscussion(false)}>Details</button>
+          <button type="button" aria-pressed={discussion} aria-controls="task-comments-view" onClick={() => setDiscussion(true)}>
+            Comments <span className="count">{commentCount}</span>
+          </button>
+        </div>
+      )}
+      <div id="task-details-view" hidden={discussion}>
       <form className="form-stack task-form" action={save}>
         <div className="task-dialog-body">
           <label>Title
@@ -154,6 +169,10 @@ export function TaskEditor({ workspaceId, boardId, task, status, members, onClos
           )}
         </div>
       </form>
+      </div>
+      {task && <div id="task-comments-view" hidden={!discussion}>
+        <TaskComments path={taskCommentsPath(workspaceId, boardId, task.id)} revision={revision} active={discussion} live={live} />
+      </div>}
     </dialog>
   );
 }

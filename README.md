@@ -28,6 +28,10 @@ Use `npm run typecheck` and `npm run build` to check the project.
 3. Drag a task by its grip into **To Do**, **In Progress**, or **Done**. With a keyboard, focus the grip, press Space or Enter to pick it up, use Left or Right to choose a column, then press Space or Enter again. You can also change **Status** in the task editor. On a phone, swipe the column area or use the column links.
 4. Open a task to edit or delete it. Changes are saved to PostgreSQL and appear in teammates’ open boards automatically.
 
+## Discuss a task
+
+Open a Kanban task and choose **Comments**. Workspace members can read and post comments. Authors can edit or remove their own comments, and workspace owners can remove any comment in their workspace. The comments and card counts update for teammates viewing the board.
+
 For an existing database, run `npm run db:deploy` to apply pending migrations before starting the web app and realtime service.
 
 ## Check live collaboration
