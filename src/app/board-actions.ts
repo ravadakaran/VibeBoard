@@ -33,6 +33,7 @@ export async function submitTask(
   workspaceId: string,
   boardId: string,
   edit: { id: string; originalStatus: TaskStatus } | null,
+  generation: number,
   _: BoardActionState,
   form: FormData,
 ): Promise<BoardActionState> {
@@ -52,8 +53,9 @@ export async function submitTask(
   }
 
   try {
-    const result = await saveTask({ userId: session.user.id, workspaceId, boardId }, input.data, edit ?? undefined);
+    const result = await saveTask({ userId: session.user.id, workspaceId, boardId }, input.data, generation, edit ?? undefined);
     if (result === "assignees") return { error: "Select assignees from this workspace." };
+    if (result === "stale") return { error: "The board was restored. Reopen the task before editing." };
     if (result !== "saved") return { error: "This task or board is unavailable." };
   } catch {
     return { error: "Could not save the task. Try again." };
@@ -63,7 +65,7 @@ export async function submitTask(
   return { saved: true };
 }
 
-export async function moveTask(workspaceId: string, boardId: string, taskId: string, status: TaskStatus): Promise<BoardActionState> {
+export async function moveTask(workspaceId: string, boardId: string, taskId: string, status: TaskStatus, generation: number): Promise<BoardActionState> {
   const session = await auth();
   if (!session) return { error: "Sign in again to move your task." };
   const parsed = statusSchema.safeParse(status);
@@ -71,8 +73,9 @@ export async function moveTask(workspaceId: string, boardId: string, taskId: str
     return { error: "This task or destination is unavailable." };
   }
   try {
-    const moved = await changeTaskStatus({ userId: session.user.id, workspaceId, boardId }, taskId, parsed.data);
-    if (!moved) return { error: "This task or board is unavailable." };
+    const outcome = await changeTaskStatus({ userId: session.user.id, workspaceId, boardId }, taskId, parsed.data, generation);
+    if (outcome === "stale") return { error: "The board was restored. Refresh it before moving a task." };
+    if (outcome !== "saved") return { error: "This task or board is unavailable." };
   } catch {
     return { error: "Could not move the task. Try again." };
   }
@@ -80,15 +83,16 @@ export async function moveTask(workspaceId: string, boardId: string, taskId: str
   return { saved: true };
 }
 
-export async function deleteTask(workspaceId: string, boardId: string, taskId: string): Promise<BoardActionState> {
+export async function deleteTask(workspaceId: string, boardId: string, taskId: string, generation: number): Promise<BoardActionState> {
   const session = await auth();
   if (!session) return { error: "Sign in again to delete your task." };
   if (![workspaceId, boardId, taskId].every((id) => idSchema.safeParse(id).success)) {
     return { error: "This task or board is unavailable." };
   }
   try {
-    const deleted = await removeTask({ userId: session.user.id, workspaceId, boardId }, taskId);
-    if (!deleted) return { error: "This task or board is unavailable." };
+    const outcome = await removeTask({ userId: session.user.id, workspaceId, boardId }, taskId, generation);
+    if (outcome === "stale") return { error: "The board was restored. Reopen the task before deleting it." };
+    if (outcome !== "saved") return { error: "This task or board is unavailable." };
   } catch {
     return { error: "Could not delete the task. Try again." };
   }

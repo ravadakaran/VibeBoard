@@ -44,9 +44,23 @@ function strokePreview({ x, y, color, points }: Stroke) {
   return { x, y, color, points: [...sample, points.at(-2)!, points.at(-1)!] };
 }
 
-export function WhiteboardEditor({ workspaceId, whiteboardId, initialItems }: { workspaceId: string; whiteboardId: string; initialItems: CanvasElement[] }) {
-  const { status, snapshot, peers, sendCursor, sendEdit } = useWhiteboardRealtime(workspaceId, whiteboardId);
-  const items = snapshot ?? initialItems;
+export function WhiteboardEditor({ workspaceId, whiteboardId, initialItems, initialGeneration }: {
+  workspaceId: string;
+  whiteboardId: string;
+  initialItems: CanvasElement[];
+  initialGeneration: number;
+}) {
+  const realtime = useWhiteboardRealtime(workspaceId, whiteboardId);
+  const current = realtime.snapshot && realtime.snapshot.generation >= initialGeneration ? realtime.snapshot : null;
+  return <CanvasEditor key={current?.generation ?? initialGeneration} items={current?.items ?? initialItems} realtime={realtime} current={!!current} />;
+}
+
+function CanvasEditor({ items, realtime, current }: {
+  items: CanvasElement[];
+  realtime: ReturnType<typeof useWhiteboardRealtime>;
+  current: boolean;
+}) {
+  const { status, peers, sendCursor, sendEdit } = realtime;
   const viewport = useRef<HTMLDivElement>(null);
   const stage = useRef<Konva.Stage>(null);
   const pointers = useRef(new Map<number, Point>());
@@ -68,7 +82,7 @@ export function WhiteboardEditor({ workspaceId, whiteboardId, initialItems }: { 
   const [showItems, setShowItems] = useState(false);
   const selection = items.find((item) => item.id === selected);
   const rendered = useMemo(() => moving ? items.map((item) => item.id === moving.id ? { ...item, x: moving.x, y: moving.y } : item) : items, [items, moving]);
-  const live = status === "live";
+  const live = status === "live" && current;
 
   function updateView(next: Camera) {
     view.current = next;

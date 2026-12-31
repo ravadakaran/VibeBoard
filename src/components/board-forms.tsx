@@ -32,12 +32,13 @@ type TaskEditorProps = {
   status: TaskStatus;
   members: BoardMember[];
   revision: number;
+  generation: number;
   commentCount: number;
   live: boolean;
   onClose: () => void;
 };
 
-export function TaskEditor({ workspaceId, boardId, task, status, members, revision, commentCount, live, onClose }: TaskEditorProps) {
+export function TaskEditor({ workspaceId, boardId, task, status, members, revision, generation, commentCount, live, onClose }: TaskEditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState({
     title: task?.title ?? "",
@@ -49,7 +50,7 @@ export function TaskEditor({ workspaceId, boardId, task, status, members, revisi
     assigneeIds: task?.assigneeIds ?? [],
   });
   const edit = task ? { id: task.id, originalStatus: task.status } : null;
-  const [state, save, saving] = useActionState(submitTask.bind(null, workspaceId, boardId, edit), {});
+  const [state, save, saving] = useActionState(submitTask.bind(null, workspaceId, boardId, edit, generation), {});
   const [deleting, startDelete] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string>();
@@ -83,7 +84,7 @@ export function TaskEditor({ workspaceId, boardId, task, status, members, revisi
     setDeleteError(undefined);
     startDelete(async () => {
       try {
-        const result = await deleteTask(workspaceId, boardId, task.id);
+        const result = await deleteTask(workspaceId, boardId, task.id, generation);
         if (result.saved) onClose();
         else setDeleteError(result.error);
       } catch {
@@ -171,7 +172,7 @@ export function TaskEditor({ workspaceId, boardId, task, status, members, revisi
       </form>
       </div>
       {task && <div id="task-comments-view" hidden={!discussion}>
-        <TaskComments path={taskCommentsPath(workspaceId, boardId, task.id)} revision={revision} active={discussion} live={live} />
+        <TaskComments path={taskCommentsPath(workspaceId, boardId, task.id)} revision={revision} generation={generation} active={discussion} live={live} />
       </div>}
     </dialog>
   );

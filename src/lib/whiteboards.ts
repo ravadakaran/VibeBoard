@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import * as Y from "yjs";
 import { prisma } from "@/lib/db";
+import { setHistoryContext } from "@/lib/history-context";
 import { isNode, type CanvasEdit, type CanvasElement } from "@/lib/whiteboard-model";
 
 type CanvasAccess = { workspaceId: string; boardId: string; userId: string };
@@ -12,7 +13,7 @@ function allowedCanvas({ workspaceId, boardId, userId }: CanvasAccess): Prisma.W
 export function findWhiteboard(access: CanvasAccess) {
   return prisma.whiteboard.findFirst({
     where: allowedCanvas(access),
-    select: { id: true, name: true, document: true, workspace: { select: { name: true } } },
+    select: { id: true, name: true, document: true, generation: true, workspace: { select: { name: true } } },
   });
 }
 
@@ -42,7 +43,10 @@ export async function createWhiteboard(workspaceId: string, userId: string, name
     select: { workspaceId: true },
   });
   if (!membership) return null;
-  return prisma.whiteboard.create({ data: { workspaceId, name }, select: { id: true } });
+  return prisma.$transaction(async (transaction) => {
+    await setHistoryContext(transaction, userId, "Whiteboard created");
+    return transaction.whiteboard.create({ data: { workspaceId, name }, select: { id: true } });
+  });
 }
 
 export function readLiveWhiteboard(boardId: string, workspaceId: string) {
@@ -50,6 +54,7 @@ export function readLiveWhiteboard(boardId: string, workspaceId: string) {
     where: { id: boardId, workspaceId },
     select: {
       revision: true,
+      generation: true,
       document: true,
       workspace: { select: { memberships: { select: { userId: true } } } },
     },
@@ -89,11 +94,12 @@ function applyEdit(elements: Y.Map<CanvasElement>, edit: CanvasEdit): EditResult
   return {};
 }
 
-export async function saveCanvasEdit(access: CanvasAccess, edit: CanvasEdit): Promise<EditResult> {
+export async function saveCanvasEdit(access: CanvasAccess, edit: CanvasEdit, generation: number): Promise<EditResult> {
   const where = allowedCanvas(access);
   for (let attempt = 0; attempt < 8; attempt++) {
-    const current = await prisma.whiteboard.findFirst({ where, select: { document: true, revision: true } });
+    const current = await prisma.whiteboard.findFirst({ where, select: { document: true, revision: true, generation: true } });
     if (!current) return { error: "You no longer have access to this whiteboard." };
+    if (current.generation !== generation) return { error: "The whiteboard was restored. Wait for it to reconnect before editing." };
 
     const doc = new Y.Doc();
     let changed = false;
@@ -109,9 +115,13 @@ export async function saveCanvasEdit(access: CanvasAccess, edit: CanvasEdit): Pr
     } finally {
       doc.destroy();
     }
-    const result = await prisma.whiteboard.updateMany({
-      where: { ...where, revision: current.revision },
-      data: { document: snapshot, revision: { increment: 1 } },
+    const result = await prisma.$transaction(async (transaction) => {
+      const label = { add: "Item added", move: "Item moved", text: "Note edited", color: "Color changed", delete: "Item removed" }[edit.action];
+      await setHistoryContext(transaction, access.userId, label);
+      return transaction.whiteboard.updateMany({
+        where: { ...where, revision: current.revision, generation },
+        data: { document: snapshot, revision: { increment: 1 } },
+      });
     });
     if (result.count) return {};
   }

@@ -18,6 +18,7 @@ function snapshotFrom(doc: Y.Doc): BoardSnapshot | null {
   const order = board.get("order") as string[];
   return {
     revision,
+    generation: (board.get("generation") as number | undefined) ?? 0,
     tasks: order.flatMap((id) => {
       const task = tasks.get(id);
       return task ? [task] : [];
@@ -27,7 +28,8 @@ function snapshotFrom(doc: Y.Doc): BoardSnapshot | null {
 }
 
 function canvasFrom(doc: Y.Doc) {
-  return [...doc.getMap<CanvasElement>("elements").values()];
+  const generation = doc.getMap("canvas").get("generation");
+  return typeof generation === "number" ? { generation, items: [...doc.getMap<CanvasElement>("elements").values()] } : null;
 }
 
 type EditResult = { error?: string };
@@ -219,5 +221,5 @@ export function useBoardRealtime(workspaceId: string, boardId: string) {
 }
 
 export function useWhiteboardRealtime(workspaceId: string, whiteboardId: string) {
-  return useRealtimeRoom<CanvasElement[], CanvasCursor>(workspaceId, whiteboardId, "whiteboard", canvasFrom);
+  return useRealtimeRoom<{ generation: number; items: CanvasElement[] }, CanvasCursor>(workspaceId, whiteboardId, "whiteboard", canvasFrom);
 }

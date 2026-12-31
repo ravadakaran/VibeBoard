@@ -102,8 +102,10 @@ model Board {
   name        String    @db.VarChar(70)
   createdAt   DateTime  @default(now())
   revision    Int       @default(0)
+  generation  Int       @default(0)
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   tasks       Task[]
+  versions    BoardVersion[]
 
   @@unique([id, workspaceId])
   @@index([workspaceId, createdAt])
@@ -161,8 +163,34 @@ model Whiteboard {
   name        String    @db.VarChar(70)
   createdAt   DateTime  @default(now())
   revision    Int       @default(0)
+  generation  Int       @default(0)
   document    Bytes?
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions    WhiteboardVersion[]
 
   @@index([workspaceId, createdAt])
+}
+
+model BoardVersion {
+  boardId   String
+  revision  Int
+  createdAt DateTime @default(now())
+  author    String?
+  label     String
+  contents  Json
+  board     Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@id([boardId, revision])
+}
+
+model WhiteboardVersion {
+  whiteboardId String
+  revision     Int
+  createdAt    DateTime   @default(now())
+  author       String?
+  label        String
+  document     Bytes?
+  whiteboard   Whiteboard @relation(fields: [whiteboardId], references: [id], onDelete: Cascade)
+
+  @@id([whiteboardId, revision])
 }

@@ -9,9 +9,10 @@ import { commentMaxLength, type TaskComment } from "@/lib/task-comments";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-export function TaskComments({ path, revision, active, live }: {
+export function TaskComments({ path, revision, generation, active, live }: {
   path: string;
   revision: number;
+  generation: number;
   active: boolean;
   live: boolean;
 }) {
@@ -68,7 +69,7 @@ export function TaskComments({ path, revision, active, live }: {
       const response = await fetch(path, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, body }),
+        body: JSON.stringify({ id, body, generation }),
       });
       if (!response.ok) {
         const result = await response.json().catch(() => null);

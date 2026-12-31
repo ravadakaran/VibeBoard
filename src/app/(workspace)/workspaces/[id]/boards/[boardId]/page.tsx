@@ -3,6 +3,7 @@ import { ArrowLeft, LayoutGrid } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { KanbanBoard } from "@/components/kanban-board";
+import { BoardHistory } from "@/components/board-history";
 import { boardSnapshot, findBoard } from "@/lib/boards";
 
 export default async function BoardPage({ params }: { params: Promise<{ id: string; boardId: string }> }) {
@@ -17,6 +18,7 @@ export default async function BoardPage({ params }: { params: Promise<{ id: stri
       <header className="section-heading workspace-heading board-heading">
         <div className="panel-icon"><LayoutGrid size={25} /></div>
         <div><h1>{board.name}</h1></div>
+        <BoardHistory workspaceId={id} boardId={boardId} kind="kanban" />
       </header>
       <KanbanBoard key={boardId} workspaceId={id} boardId={boardId} initial={boardSnapshot(board)} />
     </>

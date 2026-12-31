@@ -1,6 +1,7 @@
 import type { Prisma, TaskStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { lockKanbanBoard, setHistoryContext } from "@/lib/history-context";
 import { taskLimits, type BoardSnapshot } from "@/lib/kanban";
 
 export const statusSchema = z.enum(["TODO", "IN_PROGRESS", "DONE"]);
@@ -46,13 +47,17 @@ export async function createBoard(workspaceId: string, userId: string, name: str
     select: { workspaceId: true },
   });
   if (!membership) return null;
-  return prisma.board.create({ data: { workspaceId, name }, select: { id: true } });
+  return prisma.$transaction(async (transaction) => {
+    await setHistoryContext(transaction, userId, "Board created");
+    return transaction.board.create({ data: { workspaceId, name }, select: { id: true } });
+  });
 }
 
 const boardSelect = {
   id: true,
   name: true,
   revision: true,
+  generation: true,
   workspace: {
     select: {
       name: true,
@@ -75,6 +80,7 @@ const boardSelect = {
 export function boardSnapshot(board: Prisma.BoardGetPayload<{ select: typeof boardSelect }>): BoardSnapshot {
   return {
     revision: board.revision,
+    generation: board.generation,
     members: board.workspace.memberships.map(({ userId, user }) => ({
       id: userId, name: user.name || user.email || "Workspace member",
     })),
@@ -120,16 +126,18 @@ export async function findBoardMember(access: BoardAccess) {
 
 type TaskEdit = { id: string; originalStatus: TaskStatus };
 
-export function saveTask(access: BoardAccess, input: TaskInput, edit?: TaskEdit) {
+export function saveTask(access: BoardAccess, input: TaskInput, generation: number, edit?: TaskEdit) {
   return prisma.$transaction(async (transaction) => {
     const board = boardFilter(access);
-    const found = await transaction.board.findFirst({ where: board, select: { id: true } });
+    const found = await lockKanbanBoard(transaction, access);
     if (!found) return "unavailable";
+    if (found.generation !== generation) return "stale";
     const { assigneeIds, dueDate, description, status, ...fields } = input;
     const memberCount = await transaction.membership.count({
       where: { workspaceId: access.workspaceId, userId: { in: assigneeIds } },
     });
     if (memberCount !== assigneeIds.length) return "assignees";
+    await setHistoryContext(transaction, access.userId, edit ? "Task edited" : "Task added");
 
     const data = {
       ...fields,
@@ -162,16 +170,28 @@ export function saveTask(access: BoardAccess, input: TaskInput, edit?: TaskEdit)
   });
 }
 
-export async function changeTaskStatus(access: BoardAccess, taskId: string, status: TaskStatus) {
-  const where = { id: taskId, board: boardFilter(access) };
-  const result = await prisma.task.updateMany({
-    where: { ...where, status: { not: status } },
-    data: { status, positionedAt: new Date() },
+export function changeTaskStatus(access: BoardAccess, taskId: string, status: TaskStatus, generation: number) {
+  return prisma.$transaction(async (transaction) => {
+    const found = await lockKanbanBoard(transaction, access);
+    if (!found) return "unavailable";
+    if (found.generation !== generation) return "stale";
+    const where = { id: taskId, boardId: access.boardId };
+    await setHistoryContext(transaction, access.userId, "Task moved");
+    const result = await transaction.task.updateMany({
+      where: { ...where, status: { not: status } },
+      data: { status, positionedAt: new Date() },
+    });
+    return result.count > 0 || await transaction.task.findFirst({ where, select: { id: true } }) ? "saved" : "unavailable";
   });
-  return result.count > 0 || !!(await prisma.task.findFirst({ where, select: { id: true } }));
 }
 
-export async function removeTask(access: BoardAccess, taskId: string) {
-  const result = await prisma.task.deleteMany({ where: { id: taskId, board: boardFilter(access) } });
-  return result.count > 0;
+export function removeTask(access: BoardAccess, taskId: string, generation: number) {
+  return prisma.$transaction(async (transaction) => {
+    const found = await lockKanbanBoard(transaction, access);
+    if (!found) return "unavailable";
+    if (found.generation !== generation) return "stale";
+    await setHistoryContext(transaction, access.userId, "Task removed");
+    const result = await transaction.task.deleteMany({ where: { id: taskId, boardId: access.boardId } });
+    return result.count > 0 ? "saved" : "unavailable";
+  });
 }

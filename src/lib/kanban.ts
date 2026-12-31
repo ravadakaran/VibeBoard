@@ -29,7 +29,7 @@ export type BoardTask = {
   commentCount: number;
 };
 
-export type BoardSnapshot = { revision: number; tasks: BoardTask[]; members: BoardMember[] };
+export type BoardSnapshot = { revision: number; generation: number; tasks: BoardTask[]; members: BoardMember[] };
 
 const dueDateFormat = new Intl.DateTimeFormat("en", {
   month: "short",

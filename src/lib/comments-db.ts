@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { boardFilter, type BoardAccess } from "@/lib/boards";
 import { prisma } from "@/lib/db";
+import { lockKanbanBoard, setHistoryContext } from "@/lib/history-context";
 import type { TaskComment } from "@/lib/task-comments";
 
 export type CommentAccess = BoardAccess & { taskId: string };
@@ -34,10 +35,14 @@ export async function listTaskComments(access: CommentAccess): Promise<TaskComme
   }));
 }
 
-export function addTaskComment(access: CommentAccess, id: string, body: string) {
+export function addTaskComment(access: CommentAccess, id: string, body: string, generation: number) {
   return prisma.$transaction(async (transaction) => {
+    const board = await lockKanbanBoard(transaction, access);
+    if (!board) return "missing";
+    if (board.generation !== generation) return "stale";
     const task = await transaction.task.findFirst({ where: taskFilter(access), select: { id: true } });
     if (!task) return "missing";
+    await setHistoryContext(transaction, access.userId, "Comment posted");
     const inserted = await transaction.taskComment.createMany({
       data: { id, taskId: task.id, authorId: access.userId, body },
       skipDuplicates: true,
@@ -51,29 +56,35 @@ export function addTaskComment(access: CommentAccess, id: string, body: string) 
   });
 }
 
-export async function editTaskComment(access: CommentAccess, id: string, body: string) {
-  const where = { id, task: taskFilter(access) };
-  const result = await prisma.taskComment.updateMany({
-    where: { ...where, authorId: access.userId, body: { not: body } },
-    data: { body, editedAt: new Date() },
+export function editTaskComment(access: CommentAccess, id: string, body: string, generation: number) {
+  return prisma.$transaction(async (transaction) => {
+    const board = await lockKanbanBoard(transaction, access);
+    if (!board) return "missing";
+    if (board.generation !== generation) return "stale";
+    const where = { id, task: taskFilter(access) };
+    await setHistoryContext(transaction, access.userId, "Comment edited");
+    const result = await transaction.taskComment.updateMany({
+      where: { ...where, authorId: access.userId, body: { not: body } },
+      data: { body, editedAt: new Date() },
+    });
+    if (result.count) return "updated";
+    const existing = await transaction.taskComment.findFirst({ where, select: { authorId: true } });
+    if (!existing) return "missing";
+    return existing.authorId === access.userId ? "unchanged" : "forbidden";
   });
-  if (result.count) return "updated";
-  const existing = await prisma.taskComment.findFirst({ where, select: { authorId: true } });
-  if (!existing) return "missing";
-  return existing.authorId === access.userId ? "unchanged" : "forbidden";
 }
 
-export async function removeTaskComment(access: CommentAccess, id: string) {
-  const where = { id, task: taskFilter(access) };
-  const result = await prisma.taskComment.deleteMany({
-    where: {
-      ...where,
-      OR: [
-        { authorId: access.userId },
-        { task: { board: { workspace: { memberships: { some: { userId: access.userId, role: "OWNER" } } } } } },
-      ],
-    },
+export function removeTaskComment(access: CommentAccess, id: string, generation: number) {
+  return prisma.$transaction(async (transaction) => {
+    const board = await lockKanbanBoard(transaction, access);
+    if (!board) return "missing";
+    if (board.generation !== generation) return "stale";
+    const where = { id, task: taskFilter(access) };
+    await setHistoryContext(transaction, access.userId, "Comment removed");
+    const result = await transaction.taskComment.deleteMany({
+      where: board.role === "OWNER" ? where : { ...where, authorId: access.userId },
+    });
+    if (result.count) return "deleted";
+    return await transaction.taskComment.findFirst({ where, select: { id: true } }) ? "forbidden" : "missing";
   });
-  if (result.count) return "deleted";
-  return await prisma.taskComment.findFirst({ where, select: { id: true } }) ? "forbidden" : "missing";
 }

@@ -131,8 +131,19 @@ export function KanbanBoard({ workspaceId, boardId, initial }: {
   boardId: string;
   initial: BoardSnapshot;
 }) {
-  const { status, snapshot, peers, sendCursor } = useBoardRealtime(workspaceId, boardId);
-  const { tasks, members, revision } = snapshot && snapshot.revision > initial.revision ? snapshot : initial;
+  const realtime = useBoardRealtime(workspaceId, boardId);
+  const board = realtime.snapshot && realtime.snapshot.revision > initial.revision ? realtime.snapshot : initial;
+  return <KanbanBoardContent key={board.generation} workspaceId={workspaceId} boardId={boardId} board={board} realtime={realtime} />;
+}
+
+function KanbanBoardContent({ workspaceId, boardId, board, realtime }: {
+  workspaceId: string;
+  boardId: string;
+  board: BoardSnapshot;
+  realtime: ReturnType<typeof useBoardRealtime>;
+}) {
+  const { status, peers, sendCursor } = realtime;
+  const { tasks, members, revision, generation } = board;
   const [editor, setEditor] = useState<Editor>();
   const [activeId, setActiveId] = useState<string>();
   const [message, setMessage] = useState<{ error?: string; text?: string }>({});
@@ -166,7 +177,7 @@ export function KanbanBoard({ workspaceId, boardId, initial }: {
     startMove(async () => {
       applyMove({ taskId: task.id, status: column.status });
       try {
-        const outcome = await moveTask(workspaceId, boardId, task.id, column.status);
+        const outcome = await moveTask(workspaceId, boardId, task.id, column.status, generation);
         setMessage(outcome.saved ? { text: `${task.title} moved to ${column.name}.` } : { error: outcome.error });
       } catch {
         setMessage({ error: "Could not move the task. Try again." });
@@ -250,6 +261,7 @@ export function KanbanBoard({ workspaceId, boardId, initial }: {
         boardId={boardId}
         members={members}
         revision={revision}
+        generation={generation}
         commentCount={tasks.find((task) => task.id === editor.task?.id)?.commentCount ?? 0}
         live={status === "live"}
         onClose={closeEditor}

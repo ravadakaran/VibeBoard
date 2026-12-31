@@ -50,3 +50,9 @@ Run the web app and realtime service with the same `AUTH_URL`, `DATABASE_URL`, a
 2. With **Select**, drag an item to move it. Select a sticky note and choose **Edit note**, or double-click it. With **Connector**, select two notes or shapes. Connectors follow their endpoints when you move them.
 3. Drag empty space or use **Pan** to explore the canvas. Scroll or pinch to zoom, and choose **Fit to content** to find the objects again. With the canvas focused, arrow keys pan and **+** and **−** zoom.
 4. Open the same whiteboard in two signed-in workspace accounts. Cursors and drawing previews are visible while collaborators work. Completed edits are saved to PostgreSQL as Yjs documents and return when you reopen the whiteboard or restart the realtime service. During a disconnect, you can still view and navigate the canvas while editing waits for reconnection.
+
+## Review and restore versions
+
+Choose **History** on a Kanban board or whiteboard to preview saved versions. History starts with the current contents when you apply the migration to an existing board. Later saves record the time and, when available, who made the change.
+
+Workspace owners can restore an earlier version. Kanban restore brings back tasks, comments, and assignments for current members. Whiteboard restore brings back canvas items and their connectors. Restoring saves a new version and keeps the previous versions available. Open boards receive the restored contents through realtime sync.

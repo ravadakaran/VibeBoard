@@ -59,6 +59,7 @@ type Room = {
   dirty: boolean;
   refreshing?: Promise<void>;
   revision: number;
+  generation: number;
 };
 
 const rooms = new Map<string, Room>();
@@ -97,7 +98,7 @@ function getRoom(id: string, workspaceId: string, kind: RoomKind) {
   const doc = new Y.Doc({ gc: true });
   const awareness = new Awareness(doc);
   awareness.setLocalState(null);
-  const room: Room = { id, workspaceId, kind, key: roomKey, doc, awareness, peers: new Map(), nextPeer: 1, dirty: false, revision: -1 };
+  const room: Room = { id, workspaceId, kind, key: roomKey, doc, awareness, peers: new Map(), nextPeer: 1, dirty: false, revision: -1, generation: -1 };
   doc.on("update", (update: Uint8Array) => broadcast(room, kind === "whiteboard" ? frame.whiteboard : frame.board, update));
   awareness.on("update", ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }) => {
     broadcast(room, frame.awareness, encodeAwarenessUpdate(awareness, [...added, ...updated, ...removed]));
@@ -147,6 +148,7 @@ function writeSnapshot(room: Room, snapshot: BoardSnapshot) {
     }
     if (JSON.stringify(state.get("order")) !== JSON.stringify(order)) state.set("order", order);
     if (JSON.stringify(state.get("members")) !== JSON.stringify(snapshot.members)) state.set("members", snapshot.members);
+    if (state.get("generation") !== snapshot.generation) state.set("generation", snapshot.generation);
     state.set("revision", snapshot.revision);
   });
 }
@@ -172,7 +174,21 @@ function refreshRoom(room: Room) {
       }
       if (!snapshot || rooms.get(room.key) !== room || snapshot.revision === room.revision) continue;
       if ("members" in snapshot) writeSnapshot(room, snapshot);
-      else if (snapshot.document) Y.applyUpdate(room.doc, snapshot.document);
+      else {
+        if (room.generation !== -1 && room.generation !== snapshot.generation) {
+          // An older Yjs document cannot be merged into a restored canvas.
+          for (const peer of [...room.peers.values()]) {
+            dropPeer(room, peer);
+            peer.socket.close(1012, "Whiteboard restored");
+          }
+          return;
+        }
+        room.doc.transact(() => {
+          if (room.generation === -1) room.doc.getMap("canvas").set("generation", snapshot.generation);
+          if (snapshot.document) Y.applyUpdate(room.doc, snapshot.document);
+        });
+      }
+      room.generation = snapshot.generation;
       room.revision = snapshot.revision;
     }
   })().finally(() => { room.refreshing = undefined; });
@@ -184,6 +200,7 @@ function refreshInBackground(room: Room) {
 }
 
 function queueCanvasEdit(room: Room, peer: Peer, command: z.infer<typeof canvasCommand>) {
+  const generation = room.generation;
   function reply(error?: string) {
     if (peer.socket.readyState === WebSocket.OPEN) peer.socket.send(JSON.stringify({ type: "ack", id: command.id, error }));
   }
@@ -195,7 +212,7 @@ function queueCanvasEdit(room: Room, peer: Peer, command: z.infer<typeof canvasC
   peer.edits = peer.edits.then(async () => {
     try {
       if (!peer.joined || peer.socket.readyState !== WebSocket.OPEN) return;
-      const result = await saveCanvasEdit({ boardId: room.id, workspaceId: room.workspaceId, userId: peer.user.id }, command.edit);
+      const result = await saveCanvasEdit({ boardId: room.id, workspaceId: room.workspaceId, userId: peer.user.id }, command.edit, generation);
       if (!result.error) await refreshRoom(room);
       reply(result.error);
     } catch {
