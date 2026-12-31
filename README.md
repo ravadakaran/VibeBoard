@@ -2,6 +2,14 @@
 
 VibeBoard is a team workspace with Google sign-in, invitations, Kanban boards, and collaborative whiteboards.
 
+## Install VibeBoard
+
+- On desktop Chrome or Edge, open VibeBoard and use the browser’s **Install** option.
+- On Android, open VibeBoard in Chrome and choose **Install app** from the browser menu.
+- On iOS, open VibeBoard in Safari, then choose **Share** → **Add to Home Screen**.
+
+Use `http://localhost:3000` for local desktop testing. Use HTTPS when serving the app to other devices. Signing in, saving board changes, and collaborating still require access to the app’s services.
+
 ## Run locally
 
 Use Node.js 24 and an available PostgreSQL database. Create a database named `vibeboard` or use one you already have.
